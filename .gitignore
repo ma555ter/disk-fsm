@@ -1,0 +1,5 @@
+article.aux
+article.log
+article.out
+build/
+*.o
