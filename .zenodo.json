@@ -1,0 +1,15 @@
+{
+  "title": "disk-fsm: Mechanical FSM with Disks 504/168/24/21/7/3",
+  "upload_type": "software",
+  "description": "Mechanical realization of a finite-state machine with six disks (504, 168, 24, 21, 7, 3 faces), two flip modes (FAST/SLOW), Python emulation, NASM implementation, and 3D-printable OpenSCAD model.",
+  "creators": [
+    {
+      "name": "Loginov, Sergey",
+      "orcid": "0009-0004-1837-2053"
+    }
+  ],
+  "license": "MIT",
+  "keywords": ["mechanical FSM", "Möbius strip", "M504", "Egyptian mythology", "OpenSCAD"],
+  "access_right": "open",
+  "language": "eng"
+}
