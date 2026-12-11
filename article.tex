@@ -1,0 +1,285 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codebg}{rgb}{0.95,0.95,0.95}
+\lstset{
+    basicstyle=\ttfamily\small,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    breaklines=true,
+    columns=fullflexible,
+}
+
+\title{Mechanical Finite-State Machine with Disks 504/168/24/21/7/3}
+\author{Sergey Loginov\\ORCID: \href{https://orcid.org/0009-0004-1837-2053}{0009-0004-1837-2053}}
+\date{December 2026}
+
+\lstdefinelanguage{OpenSCAD}{
+  keywords={module, difference, cylinder, for, rotate, translate, cube},
+  sensitive=true,
+  commentstyle=\color{gray},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We describe a mechanical realization of a finite-state machine using six disks with 504, 168, 24, 21, 7, and 3 faces, mounted on a common axle. Hieroglyphs are engraved on the faces cyclically and counter-directionally. The device has two flip modes: FAST (flip every 7 steps) and SLOW (flip every 21 steps). We present the formal model, Python emulation, NASM implementation, and a 3D-printable OpenSCAD model. The device is a physical realization of the \texttt{cell\_!i} FSM and the M\textsubscript{504} macrocycle (\(504 = 3 \times 168 = 21 \times 24\)). Code DOI: \href{https://doi.org/10.5281/zenodo.25102021}{10.5281/zenodo.25102021}.
+\end{abstract}
+
+\section{Introduction}
+
+The M\textsubscript{504} macrocycle --- \(504 = 3 \times 168 = 21 \times 24\) --- appears as a unifying period in the \texttt{ma555ter} ecosystem. At its lowest level (L5 core) sits a finite-state machine that advances one quantum per step, switching between two ``M\"obius sides'' according to phase parity, and flipping an entropy arrow at each half-turn.
+
+This paper describes a \textbf{mechanical realization} of that FSM: a set of six disks with 504, 168, 24, 21, 7, and 3 faces, mounted on a common axle. Hieroglyphs are engraved on the faces cyclically and counter-directionally (``циклично-встречно''). The device has two flip modes: FAST (flip every 7 steps) and SLOW (flip every 21 steps).
+
+\section{Device Description}
+
+\subsection{Disks and face counts}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcl}
+\toprule
+Disk & Faces & Role \\
+\midrule
+d504 & 504 & full macrocycle \\
+d168 & 168 & PSL(2,7) orbit \\
+d24  & 24  & Legato (S\textsubscript{4} / $\Lambda_{24}$) \\
+d21  & 21  & Staccato (F\textsubscript{8} = 7$\times$3) \\
+d7   & 7   & 7th hour (Apophis) \\
+d3   & 3   & Z\textsubscript{3} (three forms of Ra) \\
+\bottomrule
+\end{tabular}
+\caption{Disks and face counts.}
+\end{table}
+
+\subsection{Rotation speeds}
+
+The speeds are derived from the ratios:
+\[
+\frac{504}{168} = 3, \quad
+\frac{504}{24} = 21, \quad
+\frac{504}{21} = 24, \quad
+\frac{504}{7} = 72, \quad
+\frac{504}{3} = 168.
+\]
+
+Each disk rotates by its speed modulo its face count:
+\begin{align*}
+d504' &= (d504 + 1) \bmod 504, \\
+d168' &= (d168 + 3) \bmod 168, \\
+d24'  &= (d24 + 21) \bmod 24, \\
+d21'  &= (d21 + 1) \bmod 21, \\
+d7'   &= (d7 + 1) \bmod 7, \\
+d3'   &= (d3 + 168) \bmod 3.
+\end{align*}
+
+\subsection{Hieroglyphs: cyclic and counter-directional}
+
+Each face carries a hieroglyph. The sequence is \textbf{cyclic} (after the last face, the first repeats) and \textbf{counter-directional} (when the disk rotates backward, the hieroglyphs are read in reverse order). In FSM terms, this corresponds to \texttt{entropy\_arrow = 0} (forward) and \texttt{entropy\_arrow = 1} (backward).
+
+\subsection{Synchronization}
+
+The disks synchronize at the least common multiple of their face counts:
+\begin{itemize}
+\item \textbf{d24 and d21} synchronize every \textbf{168 steps} (LCM 24, 21 = 168).
+\item \textbf{All disks} synchronize every \textbf{504 steps} (LCM of all face counts).
+\end{itemize}
+
+\section{Formal Model}
+
+\subsection{State}
+
+\[
+S = (d504, d168, d24, d21, d7, d3, \mathit{dir}, \mathit{step}, \mathit{mode})
+\]
+with domains:
+\begin{itemize}
+\item \(d504 \in [0..503]\), \(d168 \in [0..167]\), \(d24 \in [0..23]\),
+\item \(d21 \in [0..20]\), \(d7 \in [0..6]\), \(d3 \in [0..2]\),
+\item \(\mathit{dir} \in \{0,1\}\), \(\mathit{mode} \in \{0,1\}\).
+\end{itemize}
+
+\subsection{Mode-dependent flip}
+
+\[
+\text{flip} =
+\begin{cases}
+d7 = 0 & \text{if mode = FAST}, \\
+d21 = 0 & \text{if mode = SLOW}.
+\end{cases}
+\]
+\[
+\mathit{dir}' = \mathit{dir} \oplus \text{flip}.
+\]
+
+\subsection{Closure}
+
+\[
+\text{closed} = (d504 = 0).
+\]
+
+\section{Implementation}
+
+\subsection{Python emulation}
+
+\begin{lstlisting}
+MODE_FAST = 0
+MODE_SLOW = 1
+
+class DiskFSM:
+    def __init__(self, mode=MODE_SLOW):
+        self.d504 = 1; self.d168 = 1; self.d24 = 1
+        self.d21 = 0; self.d7 = 1; self.d3 = 1
+        self.dir = 0; self.step = 0; self.mode = mode
+
+    def tick(self):
+        self.d504 = (self.d504 + 1) % 504
+        self.d168 = (self.d168 + 3) % 168
+        self.d24  = (self.d24 + 21) % 24
+        self.d21  = (self.d21 + 1) % 21
+        self.d7   = (self.d7 + 1) % 7
+        self.d3   = (self.d3 + 168) % 3
+
+        if self.mode == MODE_FAST:
+            flip = (self.d7 == 0)
+        else:
+            flip = (self.d21 == 0)
+
+        if flip:
+            self.dir ^= 1
+
+        self.step += 1
+        return 1 if self.d504 == 0 else 0
+\end{lstlisting}
+
+\subsection{NASM implementation}
+
+\begin{lstlisting}Assembler}]
+tick:
+    mov  eax, [rdi+0]
+    inc  eax
+    cmp  eax, 504
+    jne  .d504_ok
+    xor  eax, eax
+.d504_ok:
+    mov  [rdi+0], eax
+    ; ... (d168, d24, d21, d7, d3 similarly)
+    cmp  dword [rdi+32], MODE_FAST
+    jne  .slow_check
+    cmp  dword [rdi+16], 0
+    jne  .no_flip
+    jmp  .do_flip
+.slow_check:
+    cmp  dword [rdi+12], 0
+    jne  .no_flip
+.do_flip:
+    xor  dword [rdi+24], 1
+.no_flip:
+    inc  dword [rdi+28]
+    cmp  dword [rdi+0], 0
+    jne  .not_closed
+    mov  eax, 1
+    ret
+.not_closed:
+    xor  eax, eax
+    ret
+\end{lstlisting}
+
+\section{3D Model}
+
+The OpenSCAD source generates a printable model:
+
+\begin{lstlisting}
+module disk(faces, radius, thickness) {
+    difference() {
+        cylinder(r=radius, h=thickness, center=true);
+        for (i = [0 : faces - 1]) {
+            rotate([0, 0, i * 360 / faces])
+                translate([radius, 0, 0])
+                    cube([2, 2, thickness + 1], center=true);
+        }
+    }
+}
+
+module assembly() {
+    axle(120, 2);
+    translate([0, 0, -50]) disk(504, 40, 3);
+    translate([0, 0, -35]) disk(168, 32, 3);
+    translate([0, 0, -20]) disk(24, 24, 3);
+    translate([0, 0, -5])  disk(21, 22, 3);
+    translate([0, 0, 10])  disk(7, 16, 3);
+    translate([0, 0, 25])  disk(3, 12, 3);
+}
+
+assembly();
+\end{lstlisting}
+
+\section{Relation to \texttt{cell\_!i.asm} and M\textsubscript{504}}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+Disk device & \texttt{cell\_!i.asm} \\
+\midrule
+\texttt{d504} & \texttt{turns\_to\_close} \\
+\texttt{d168} & \texttt{phase} \\
+\texttt{d24}  & \texttt{mod\_24} (or \texttt{mod\_4}) \\
+\texttt{d21}  & \texttt{parity} (or \texttt{phase\_total mod 21}) \\
+\texttt{d7}   & flip trigger (FAST) \\
+\texttt{d3}   & \texttt{sector} \\
+\texttt{dir}  & \texttt{entropy\_arrow} \\
+\bottomrule
+\end{tabular}
+\caption{Mapping to \texttt{cell\_!i.asm}.}
+\end{table}
+
+The M\textsubscript{504} mapping:
+\[
+1/504 \to 3 \to 21 \to 24 \to 168 \to 504
+\]
+corresponds to the GIZAH invariant hierarchy.
+
+\section{Egyptian Mythological Context}
+
+The device's face counts map to Egyptian timekeeping:
+\begin{itemize}
+\item \textbf{504} = 21 $\times$ 24 = 21 days $\times$ 24 hours --- full macrocycle.
+\item \textbf{168} = 7 $\times$ 24 --- one week.
+\item \textbf{24} --- one day.
+\item \textbf{21} = 3 $\times$ 7 --- three weeks.
+\item \textbf{7} --- the 7th hour of the night, when Apophis attacks.
+\item \textbf{3} --- the three forms of Ra: Khepri, Ra, Atum.
+\end{itemize}
+
+\textbf{FAST mode} (flip every 7 steps) corresponds to the 7th hour. \textbf{SLOW mode} (flip every 21 steps) corresponds to the half-turn of the M\"obius strip.
+
+\section{Conclusion}
+
+We have described a mechanical finite-state machine with six disks (504, 168, 24, 21, 7, 3 faces), two flip modes (FAST/SLOW), Python emulation, NASM implementation, and a 3D-printable model. The device is a physical realization of the \texttt{cell\_!i} FSM and the M\textsubscript{504} macrocycle.
+
+\section*{References}
+
+\begin{enumerate}
+\item Loginov, S. (2026). \emph{cell\_!i: Branchless M\"obius Cell FSM for the M504 Macrocycle}. DOI \href{https://doi.org/10.5281/zenodo.25102021}{10.5281/zenodo.25102021}.
+\item Loginov, S. (2026). \emph{Continuum: Lean 4 Octonion Fano Algebra \& Full Stack}. DOI \href{https://doi.org/10.5281/zenodo.25025373}{10.5281/zenodo.25025373}.
+\item Loginov, S. (2026). \emph{GIZAH: !i Summ}. DOI \href{https://doi.org/10.5281/zenodo.25023626}{10.5281/zenodo.25023626}.
+\end{enumerate}
+
+\end{document}
